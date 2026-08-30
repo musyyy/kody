@@ -1430,8 +1430,8 @@ function readPackageAppLegacyHostsVar(input: {
  * Deriving them from the vars also keeps routing and provisioning from drifting —
  * the hosts the Worker routes on are the hosts the deploy attaches.
  *
- * Environments with no `PACKAGE_APP_BASE_URL` (preview, test) publish no routes
- * at all and keep whatever domains were attached out-of-band.
+ * Environments with no `PACKAGE_APP_BASE_URL` publish only the app custom
+ * domains. Hosted package-app apex and wildcard routes remain absent.
  */
 function addPackageAppCustomDomainRoute(input: {
 	targetEnv: Record<string, unknown>
@@ -1445,8 +1445,6 @@ function addPackageAppCustomDomainRoute(input: {
 		baseConfigPath: input.baseConfigPath,
 		envName: input.envName,
 	})
-	if (!packageAppHostname) return
-
 	const appHostname = readHostnameVar({
 		resolvedVars: input.resolvedVars,
 		varName: 'APP_BASE_URL',
@@ -1454,19 +1452,43 @@ function addPackageAppCustomDomainRoute(input: {
 		envName: input.envName,
 	})
 	if (!appHostname) {
+		if (!packageAppHostname) return
 		return fail(
 			`wrangler config "${input.baseConfigPath}" sets "env.${input.envName}.vars.PACKAGE_APP_BASE_URL" without "APP_BASE_URL". Publishing custom domains would detach the app origin and delete its DNS record; set APP_BASE_URL for this deploy.`,
-		)
-	}
-	if (appHostname === packageAppHostname) {
-		return fail(
-			`wrangler config "${input.baseConfigPath}" points "env.${input.envName}.vars.APP_BASE_URL" and "PACKAGE_APP_BASE_URL" at the same host (${appHostname}). Hosted package apps must be a separate registrable domain.`,
 		)
 	}
 
 	const legacyHostnames = readLegacyHostsVar(input).filter(
 		(hostname) => hostname !== appHostname,
 	)
+	if (!packageAppHostname) {
+		const existingRoutes = Array.isArray(input.targetEnv.routes)
+			? (input.targetEnv.routes as Array<unknown>)
+			: []
+		const existingRoutePatterns = new Set(
+			existingRoutes.flatMap((route) => {
+				if (!route || typeof route !== 'object') return []
+				const pattern = (route as Record<string, unknown>).pattern
+				return typeof pattern === 'string' ? [pattern] : []
+			}),
+		)
+		const newRoutes = [appHostname, ...legacyHostnames]
+			.filter((hostname) => !existingRoutePatterns.has(hostname))
+			.map((pattern) => ({ pattern, custom_domain: true }))
+		input.targetEnv.routes = [...existingRoutes, ...newRoutes]
+		input.targetEnv.workers_dev = true
+		console.error(
+			`Worker routes: ${[appHostname, ...legacyHostnames].join(', ')}; workers.dev trigger kept. Hosted package apps are disabled.`,
+		)
+		return
+	}
+
+	if (appHostname === packageAppHostname) {
+		return fail(
+			`wrangler config "${input.baseConfigPath}" points "env.${input.envName}.vars.APP_BASE_URL" and "PACKAGE_APP_BASE_URL" at the same host (${appHostname}). Hosted package apps must be a separate registrable domain.`,
+		)
+	}
+
 	const packageAppLegacyHostnames = readPackageAppLegacyHostsVar(input).filter(
 		(hostname) => hostname !== packageAppHostname,
 	)

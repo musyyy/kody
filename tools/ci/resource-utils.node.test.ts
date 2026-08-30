@@ -142,8 +142,7 @@ test('writeGeneratedWranglerConfig preserves migrations and copies environment a
 		// app origin (plus legacy origins).
 		const packageAppBaseUrl =
 			productionConfig.env?.production?.vars?.PACKAGE_APP_BASE_URL
-		expect(typeof packageAppBaseUrl).toBe('string')
-		const _packageAppHostname = new URL(String(packageAppBaseUrl)).hostname
+		expect(packageAppBaseUrl).toBe('')
 		expect(productionConfig.env?.production?.routes).toEqual([
 			{ pattern: 'heykody.dev', custom_domain: true },
 		])
@@ -273,6 +272,7 @@ test('writeGeneratedWranglerConfig preserves migrations and copies environment a
 					communityAssetsBucketName: 'kody-community-assets',
 					emailBlobsBucketName: 'kody-email-blobs',
 					repoSessionBlobsBucketName: 'kody-repo-session-blobs',
+					workerVars: { PACKAGE_APP_BASE_URL: 'https://kody.run' },
 				}),
 			).rejects.toThrow('process.exit called')
 			expect(consoleError).toHaveBeenCalledWith(
@@ -344,6 +344,7 @@ test('writeGeneratedWranglerConfig keeps legacy app hosts attached during a doma
 			workerVars: {
 				APP_BASE_URL: 'https://heykody.app',
 				APP_LEGACY_HOSTS: 'heykody.dev',
+				PACKAGE_APP_BASE_URL: 'https://kody.run',
 			},
 		})
 
@@ -396,6 +397,7 @@ test('writeGeneratedWranglerConfig keeps legacy app hosts attached during a doma
 						workerVars: {
 							APP_BASE_URL: 'https://heykody.app',
 							APP_LEGACY_HOSTS: legacyHosts,
+							PACKAGE_APP_BASE_URL: 'https://kody.run',
 						},
 					}),
 				).rejects.toThrow('process.exit called')
