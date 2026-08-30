@@ -9,6 +9,7 @@ import {
 	parseJsonc,
 	runWrangler,
 } from './resource-utils.ts'
+import { getCloudflareWorkerScriptExists } from './origin-production-deploy-state.ts'
 
 type EnvName = 'production' | 'preview'
 
@@ -20,6 +21,7 @@ type CliOptions = {
 	outConfigPath: string
 	dryRun: boolean
 	d1Location?: string
+	productionMigrationMode: 'auto' | 'fresh' | 'transfer'
 }
 
 function parseArgs(argv: Array<string>): CliOptions {
@@ -38,6 +40,7 @@ function parseArgs(argv: Array<string>): CliOptions {
 		outConfigPath: '',
 		dryRun: false,
 		d1Location: undefined,
+		productionMigrationMode: 'auto',
 	}
 
 	for (let index = 1; index < argv.length; index += 1) {
@@ -75,6 +78,15 @@ function parseArgs(argv: Array<string>): CliOptions {
 			}
 			case '--d1-location': {
 				options.d1Location = argv[index + 1] ?? ''
+				index += 1
+				break
+			}
+			case '--production-migration-mode': {
+				const value = argv[index + 1] ?? ''
+				if (value !== 'auto' && value !== 'fresh' && value !== 'transfer') {
+					fail(`Invalid --production-migration-mode value: ${value}`)
+				}
+				options.productionMigrationMode = value
 				index += 1
 				break
 			}
@@ -233,6 +245,58 @@ async function ensureJobsWorkerResources(options: CliOptions) {
 	}
 
 	let workerName = baseConfig.name as string
+	let freshProduction = false
+	if (options.envName === 'production') {
+		const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim()
+		const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim()
+		const migrations = baseConfig.migrations
+		const transfer =
+			Array.isArray(migrations) &&
+			(migrations
+				.flatMap((migration) => {
+					if (!migration || typeof migration !== 'object') return []
+					const transferred = (migration as Record<string, unknown>)
+						.transferred_classes
+					return Array.isArray(transferred) ? transferred : []
+				})
+				.find(
+					(entry) =>
+						entry &&
+						typeof entry === 'object' &&
+						(entry as Record<string, unknown>).to === 'JobManager',
+				) as Record<string, unknown> | undefined)
+		const sourceScript = transfer?.from_script
+		if (typeof sourceScript !== 'string' || !sourceScript) {
+			fail('Jobs worker migration is missing the JobManager source script.')
+		}
+
+		if (options.productionMigrationMode === 'fresh') {
+			freshProduction = true
+		} else if (options.productionMigrationMode === 'auto' && !options.dryRun) {
+			if (!accountId || !apiToken) {
+				fail(
+					'Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN for jobs migration inspection.',
+				)
+			}
+			freshProduction = !(await getCloudflareWorkerScriptExists({
+				accountId,
+				apiToken,
+				scriptName: sourceScript,
+			}))
+		}
+
+		if (freshProduction) {
+			baseConfig.migrations = [
+				{
+					tag: 'v1',
+					new_sqlite_classes: ['JobManager'],
+				},
+			]
+			console.error(
+				`Jobs worker fresh bootstrap: ${sourceScript} does not supply JobManager; creating the class on ${workerName}.`,
+			)
+		}
+	}
 	if (options.envName === 'preview') {
 		// Per-preview jobs workers are brand new scripts: they cannot run the
 		// production script-transfer migration (from_script "kody-production"),
@@ -273,11 +337,10 @@ async function ensureJobsWorkerResources(options: CliOptions) {
 		`${JSON.stringify(baseConfig, null, '\t')}\n`,
 	)
 
-	if (options.envName === 'preview') {
-		// Service bindings cannot reference scripts that do not exist yet, and
-		// per-preview app/jobs workers reference each other. The bootstrap
-		// config omits the HOST binding so the jobs worker can deploy before
-		// the app worker; the full config is deployed again afterwards.
+	if (options.envName === 'preview' || freshProduction) {
+		// Service bindings cannot reference scripts that do not exist yet. The
+		// bootstrap config omits HOST so jobs can deploy before a fresh origin;
+		// the full config is deployed again after origin exists.
 		const bootstrapConfig = JSON.parse(JSON.stringify(baseConfig)) as Record<
 			string,
 			unknown
@@ -300,6 +363,9 @@ async function ensureJobsWorkerResources(options: CliOptions) {
 	}
 
 	// Emit GitHub Actions-friendly outputs (stdout only).
+	console.log(
+		`jobs_requires_host_redeploy=${freshProduction ? 'true' : 'false'}`,
+	)
 	console.log(`jobs_wrangler_config=${options.outConfigPath}`)
 	console.log(`jobs_worker_name=${workerName}`)
 	console.log(`jobs_d1_database_name=${d1.name}`)

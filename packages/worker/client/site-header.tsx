@@ -21,6 +21,7 @@ export type SiteHeaderProps = {
 	showDemoIndicator: boolean
 	loginHref: string
 	currentPathname: string
+	personalSite: boolean
 }
 
 /**
@@ -34,6 +35,12 @@ const marketingLinks = [
 	{ href: '/pricing', label: 'Pricing' },
 	{ href: '/blog', label: 'Blog' },
 ] as const
+
+const personalLinks = [{ href: '/guides', label: 'Guides' }] as const
+
+export function getSiteHeaderPublicLinks(personalSite: boolean) {
+	return personalSite ? personalLinks : marketingLinks
+}
 
 /**
  * `aria-current="page"` for a nav link: exact match, or a subpath of the
@@ -62,6 +69,7 @@ export function dismissOpenPopoverPanel(panel: Element | null) {
 
 export function SiteHeader(handle: Handle<SiteHeaderProps>) {
 	let menuOpen = false
+	const publicLinks = getSiteHeaderPublicLinks(handle.props.personalSite)
 
 	if (typeof document !== 'undefined') {
 		// Following a link inside the menu is a client-side navigation, so
@@ -88,7 +96,7 @@ export function SiteHeader(handle: Handle<SiteHeaderProps>) {
 					<span>Kody</span>
 				</a>
 				<div mix={css(navLinksCss)}>
-					{marketingLinks.map((link) => (
+					{publicLinks.map((link) => (
 						<a
 							key={link.href}
 							href={link.href}
@@ -100,7 +108,7 @@ export function SiteHeader(handle: Handle<SiteHeaderProps>) {
 							{link.label}
 						</a>
 					))}
-					{handle.props.loggedIn ? (
+					{handle.props.loggedIn && !handle.props.personalSite ? (
 						<a
 							href="/timeline"
 							aria-current={ariaCurrent(
@@ -166,7 +174,7 @@ export function SiteHeader(handle: Handle<SiteHeaderProps>) {
 					mix={[css(menuPanelCss), on('toggle', onMenuToggle)]}
 				>
 					<div mix={css(menuGroupCss)}>
-						{marketingLinks.map((link) => (
+						{publicLinks.map((link) => (
 							<a
 								key={link.href}
 								href={link.href}
@@ -178,7 +186,7 @@ export function SiteHeader(handle: Handle<SiteHeaderProps>) {
 								{link.label}
 							</a>
 						))}
-						{handle.props.loggedIn ? (
+						{handle.props.loggedIn && !handle.props.personalSite ? (
 							<a
 								href="/timeline"
 								aria-current={ariaCurrent(

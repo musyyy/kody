@@ -1,4 +1,5 @@
 import { type AppLoaderData } from '#universal/loader-data.ts'
+import { type PublicSiteMode } from '#universal/public-site-mode.ts'
 import { type EntryComponent } from 'remix/ui'
 
 export type AppRootProps = {
@@ -13,6 +14,7 @@ export type AppRootProps = {
 	loaderData?: AppLoaderData
 	notFound?: boolean
 	unauthorized?: boolean
+	publicSiteMode?: PublicSiteMode
 }
 
 export const APP_ROOT_ENTRY_ID = '/client-entry.js#AppRoot'

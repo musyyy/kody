@@ -35,6 +35,19 @@ test('runtime worker binds RepoSessionIndex cross-script next to RepoSession', a
 	}
 })
 
+async function writePackageAppRuntimeBaseConfig(tempDir: string) {
+	const config = parseJsonc<{
+		env?: { production?: { vars?: Record<string, unknown> } }
+	}>(await readFile(runtimeBaseConfigPath, 'utf8'))
+	const vars = config.env?.production?.vars
+	if (!vars) throw new Error('Runtime production vars are missing.')
+	vars.PACKAGE_APP_BASE_URL = 'https://kody.run'
+	vars.PACKAGE_APP_LEGACY_HOSTS = 'kodyapps.dev'
+	const configPath = path.join(tempDir, 'runtime-base.json')
+	await writeFile(configPath, JSON.stringify(config))
+	return configPath
+}
+
 function buildMainGeneratedConfig(envName: string) {
 	const env = {
 		durable_objects: {
@@ -304,6 +317,8 @@ test('generate publishes the package-app custom domain for production', async ()
 			JSON.stringify(buildMainGeneratedConfig('production')),
 		)
 		const outConfigPath = path.join(tempDir, 'runtime.generated.json')
+		const packageAppRuntimeBaseConfigPath =
+			await writePackageAppRuntimeBaseConfig(tempDir)
 
 		await generate({
 			envName: 'production',
@@ -311,7 +326,7 @@ test('generate publishes the package-app custom domain for production', async ()
 			runtimeWorkerName: 'kody-runtime',
 			platformWorkerName: 'kody-platform',
 			mainWorkerName: 'kody',
-			baseConfigPath: runtimeBaseConfigPath,
+			baseConfigPath: packageAppRuntimeBaseConfigPath,
 			outConfigPath,
 		})
 
@@ -373,6 +388,8 @@ test('generate keeps a GitHub PACKAGE_APP_LEGACY_HOSTS overlay on runtime zone r
 		const mainConfigPath = path.join(tempDir, 'main.generated.json')
 		await writeFile(mainConfigPath, JSON.stringify(mainConfig))
 		const outConfigPath = path.join(tempDir, 'runtime.generated.json')
+		const packageAppRuntimeBaseConfigPath =
+			await writePackageAppRuntimeBaseConfig(tempDir)
 
 		await generate({
 			envName: 'production',
@@ -380,7 +397,7 @@ test('generate keeps a GitHub PACKAGE_APP_LEGACY_HOSTS overlay on runtime zone r
 			runtimeWorkerName: 'kody-runtime',
 			platformWorkerName: 'kody-platform',
 			mainWorkerName: 'kody',
-			baseConfigPath: runtimeBaseConfigPath,
+			baseConfigPath: packageAppRuntimeBaseConfigPath,
 			outConfigPath,
 		})
 

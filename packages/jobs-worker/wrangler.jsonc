@@ -24,13 +24,12 @@
 	"triggers": {
 		"crons": ["*/5 * * * *"],
 	},
-	// JobManager moves from the main worker script (`kody`) with a
-	// script-transfer migration so every user's existing Durable Object
-	// storage (alarm state, stored user id) moves with the class. The
-	// coordinated deploy order is documented in
-	// docs/contributing/architecture/jobs-worker-migration-runbook.md and MUST
-	// be followed: this worker deploys first (running the transfer), then the
-	// main worker deploys without the JobManager class/binding.
+	// Existing installations transfer JobManager from the main worker so every
+	// user's Durable Object storage moves with the class. On a fresh account,
+	// tools/ci/jobs-worker-resources.ts generates an equivalent v1
+	// new_sqlite_classes migration and a no-HOST bootstrap config, then CI
+	// restores the HOST binding after origin exists. The coordinated order is
+	// documented in the jobs-worker migration runbook.
 	"migrations": [
 		{
 			"tag": "v1",

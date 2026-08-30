@@ -1,5 +1,20 @@
 import { expect, test, vi } from 'vitest'
-import { dismissOpenPopoverPanel } from './site-header.tsx'
+import {
+	dismissOpenPopoverPanel,
+	getSiteHeaderPublicLinks,
+} from './site-header.tsx'
+
+test('personal site mode reduces public navigation to guides', () => {
+	expect(getSiteHeaderPublicLinks(false).map((link) => link.href)).toEqual([
+		'/community',
+		'/guides',
+		'/pricing',
+		'/blog',
+	])
+	expect(getSiteHeaderPublicLinks(true).map((link) => link.href)).toEqual([
+		'/guides',
+	])
+})
 
 test('dismissOpenPopoverPanel hides open popovers and no-ops when unavailable or closed', () => {
 	const unavailableMatches = vi.fn(() => {

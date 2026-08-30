@@ -34,6 +34,7 @@ import {
 	pushServerTiming,
 	type ServerTimingEntry,
 } from '#worker/server-timing.ts'
+import { getPublicSiteMode } from '#universal/public-site-mode.ts'
 
 /**
  * The remix/ui stream renderer emits markup starting at `<html>`; without a
@@ -153,6 +154,7 @@ export async function renderAppPage(input: RenderAppPageInput) {
 					loaderData={loaderData}
 					notFound={notFound}
 					unauthorized={unauthorized}
+					publicSiteMode={getPublicSiteMode(parsedEnv)}
 					clientEntryHref={clientEntryHref}
 					stylesheetHref={stylesheetHref}
 					modulePreloadHrefs={modulePreloadHrefs}

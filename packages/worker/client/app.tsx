@@ -44,6 +44,7 @@ import {
 	captureFirstTouchAttributionFromLocation,
 	clearStoredFirstTouchAttribution,
 } from './first-touch-attribution.ts'
+import { type PublicSiteMode } from '#universal/public-site-mode.ts'
 
 registerRouteLoaders(clientRouteLoaders)
 registerClientRoutes(clientRoutes)
@@ -53,6 +54,7 @@ type AppProps = {
 	loaderData?: AppLoaderData
 	notFound?: boolean
 	unauthorized?: boolean
+	publicSiteMode?: PublicSiteMode
 }
 
 export function App(handle: Handle<AppProps>) {
@@ -177,6 +179,7 @@ export function App(handle: Handle<AppProps>) {
 				? `${currentPathname}${readRouterSearch(handle)}`
 				: null
 		const loginHref = buildAuthLink('/login', oauthRedirectTo)
+		const personalSite = handle.props.publicSiteMode === 'personal'
 		// Redesigned pages own their own layout (gutters, measures, max-width
 		// container), so `<main>` must not add its generic padding on top. The
 		// landing page also owns its own waitlist close (the "Make it permanent"
@@ -264,6 +267,7 @@ export function App(handle: Handle<AppProps>) {
 								showDemoIndicator={isLoggedIn && showDemoIndicator}
 								loginHref={loginHref}
 								currentPathname={currentPathname}
+								personalSite={personalSite}
 							/>
 						)}
 						<main
@@ -349,7 +353,11 @@ export function App(handle: Handle<AppProps>) {
 							/>
 						</main>
 						{isAuthShellPath ? null : (
-							<SiteFooter loggedIn={isLoggedIn} loginHref={loginHref} />
+							<SiteFooter
+								loggedIn={isLoggedIn}
+								loginHref={loginHref}
+								personalSite={personalSite}
+							/>
 						)}
 						<Toaster />
 					</div>

@@ -242,6 +242,9 @@ jobs:
     name: ⏰ Deploy jobs worker
     timeout-minutes: 8
     needs: sha-guard
+    outputs:
+      jobs_requires_host_redeploy: >-
+        ${{ steps.jobs_resources.outputs.jobs_requires_host_redeploy }}
     if: >-
       needs.sha-guard.outputs.should_deploy == 'true' &&
       needs.sha-guard.outputs.deploy_jobs == 'true'
@@ -285,8 +288,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_CONFIG:
-            ${{ steps.jobs_resources.outputs.jobs_wrangler_config }}
+          WRANGLER_CONFIG: >-
+            ${{ steps.jobs_resources.outputs.jobs_wrangler_bootstrap_config ||
+                steps.jobs_resources.outputs.jobs_wrangler_config }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
           set -euo pipefail
@@ -307,8 +311,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           DEPLOY_COMMIT_SHA: ${{ needs.sha-guard.outputs.deploy_sha }}
-          WRANGLER_CONFIG:
-            ${{ steps.jobs_resources.outputs.jobs_wrangler_config }}
+          WRANGLER_CONFIG: >-
+            ${{ steps.jobs_resources.outputs.jobs_wrangler_bootstrap_config ||
+                steps.jobs_resources.outputs.jobs_wrangler_config }}
         run: |
           set -euo pipefail
 
@@ -840,6 +845,27 @@ jobs:
           if [ -n "$DEPLOY_URL" ]; then
             echo "url=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
           fi
+
+      # A fresh jobs Worker deploys without HOST because the origin does not
+      # exist yet. Once origin is live, publish the same v1 new-class migration
+      # with the HOST service binding restored.
+      - name: 🔗 Attach fresh jobs worker to origin
+        if:
+          needs.deploy-jobs-worker.outputs.jobs_requires_host_redeploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_COMMIT_SHA: ${{ needs.sha-guard.outputs.deploy_sha }}
+        run: |
+          set -euo pipefail
+          node tools/ci/jobs-worker-resources.ts ensure \
+            --env production \
+            --production-migration-mode fresh \
+            --out-config packages/jobs-worker/wrangler-production.generated.json
+          node ./wrangler-env.ts deploy \
+            --config packages/jobs-worker/wrangler-production.generated.json \
+            --name kody-jobs \
+            --var "APP_COMMIT_SHA:${DEPLOY_COMMIT_SHA}"
 
       - name: 📤 Upload Worker source maps to Sentry
         env:

@@ -3,6 +3,7 @@ import { App } from './app.tsx'
 import { RouterLocationProvider } from './router-location.tsx'
 import { type SessionInfo } from './session.ts'
 import { type AppLoaderData } from '#universal/loader-data.ts'
+import { type PublicSiteMode } from '#universal/public-site-mode.ts'
 
 export const APP_ROOT_ENTRY_ID = '/client-entry.js#AppRoot'
 
@@ -12,6 +13,7 @@ export type AppRootProps = {
 	loaderData?: AppLoaderData
 	notFound?: boolean
 	unauthorized?: boolean
+	publicSiteMode?: PublicSiteMode
 }
 
 export const AppRoot: EntryComponent<AppRootProps> = clientEntry(
@@ -24,6 +26,7 @@ export const AppRoot: EntryComponent<AppRootProps> = clientEntry(
 					loaderData={handle.props.loaderData}
 					notFound={handle.props.notFound === true}
 					unauthorized={handle.props.unauthorized === true}
+					publicSiteMode={handle.props.publicSiteMode}
 				/>
 			</RouterLocationProvider>
 		)

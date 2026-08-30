@@ -285,6 +285,7 @@ export function SsrDocument(handle: Handle<SsrDocumentProps>) {
 						loaderData={handle.props.loaderData}
 						notFound={handle.props.notFound}
 						unauthorized={handle.props.unauthorized}
+						publicSiteMode={handle.props.publicSiteMode}
 					/>
 				</div>
 				{/* Blocking classic script (not type=module): restores the

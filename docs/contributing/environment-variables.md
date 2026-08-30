@@ -63,12 +63,12 @@ Optional Worker secret and vars (see `packages/worker/src/env-schema.ts` and
 - `SENTRY_ENVIRONMENT` — also set as a Wrangler `var` per environment in
   `packages/worker/wrangler.jsonc` for deploys.
 - `SENTRY_TRACES_SAMPLE_RATE` — optional `0`–`1`; defaults to **`1.0`** (sample
-  all traces) when unset. Production pins it to `0` as a Wrangler `var` in
-  `packages/worker/wrangler.jsonc` because Workers native tracing already
-  exports OTLP traces to Sentry and duplicate SDK traces would double quota
-  usage; error reporting is unaffected. The Sentry options builder reads the raw
-  runtime env and only honors a **number**, so configure it as a JSON-number
-  `var`, not a string secret.
+  all traces) when unset. Production pins it to `0` as a Wrangler `var`; native
+  Workers tracing remains available in the Cloudflare dashboard while the
+  personal-install profile has no external OTLP destination. Error reporting is
+  unaffected when a `SENTRY_DSN` is configured. The Sentry options builder reads
+  the raw runtime env and only honors a **number**, so configure it as a
+  JSON-number `var`, not a string secret.
 
 ## Fathom Analytics
 
@@ -78,12 +78,23 @@ Optional Wrangler `var` (public, non-secret; see
 
 - `FATHOM_SITE_ID` — the Fathom Analytics site id. When set, SSR pages embed the
   Fathom tracker script (`https://cdn.usefathom.com/script.js` with
-  `data-spa="auto"` so SPA navigations are tracked). Production sets it in
-  `packages/worker/wrangler.jsonc`; it is intentionally unset for local dev,
-  preview, and tests so those environments never send pageviews. The CSP in
+  `data-spa="auto"` so SPA navigations are tracked). The personal-install
+  production profile leaves it unset, so it never sends pageviews. The CSP in
   `packages/worker/src/app/security-headers.ts` allowlists
   `https://cdn.usefathom.com` in `script-src` and `img-src` for the tracker and
   its image beacon.
+
+## Public site profile
+
+Optional Wrangler `var` (public and non-secret; see
+`packages/worker/universal/public-site-mode.ts`):
+
+- `PUBLIC_SITE_MODE` — `full` by default. Set `personal` to redirect the HTML
+  homepage to login/account, hide upstream marketing navigation, return no-index
+  `404` responses for blog, community/profile, pricing, Discord, and upstream
+  legal surfaces, and publish a `robots.txt` that disallows crawling.
+  Authentication, guides, MCP/OAuth discovery, health, webhooks, and protected
+  product routes remain available.
 
 ## Build metadata
 
@@ -126,18 +137,18 @@ Wrangler `vars` (public and non-secret; see
 
 ## Hosted package app origin
 
-Wrangler `var` (public and non-secret; required in production, optional in
-confirmed non-production runtimes; see `packages/worker/src/app-base-url.ts` and
+Wrangler `var` (public and non-secret; required when hosted package apps are
+enabled in production, optional when that surface is deliberately deferred; see
+`packages/worker/src/app-base-url.ts` and
 `packages/worker/src/app/package-app-origin.ts`):
 
 - `PACKAGE_APP_BASE_URL` — the **apex** origin of the package-app domain that
-  hosted package apps are served from. Production sets `https://kody.run` in
-  `packages/worker/wrangler.jsonc`, and the deploy publishes **zone routes** for
-  the apex (`<apex-host>/*`) and the per-user wildcard (`*.<apex-host>/*`) on
-  the runtime Worker — never a custom domain in this zone (replacing a zone's
-  route table detaches its custom domains and deletes their DNS records). Zone
-  routes do not create DNS records, so production CI ensures proxied placeholder
-  records for both names separately (see
+  hosted package apps are served from. When configured, the deploy publishes
+  **zone routes** for the apex (`<apex-host>/*`) and the per-user wildcard
+  (`*.<apex-host>/*`) on the runtime Worker — never a custom domain in this zone
+  (replacing a zone's route table detaches its custom domains and deletes their
+  DNS records). Zone routes do not create DNS records, so production CI ensures
+  proxied placeholder records for both names separately (see
   [setup-manifest.md](./setup-manifest.md)). Each owner's apps are addressed at
   `https://{username}.<apex-host>/packages/{kodyId}/...`; the apex itself serves
   only redirects (legacy `/@user/packages/...` paths to the owning subdomain,
@@ -151,7 +162,7 @@ confirmed non-production runtimes; see `packages/worker/src/app-base-url.ts` and
   unset and keep serving package apps inline on the app origin at
   `/@{username}/packages/*`.
 
-  `npm run dev` runs the **production** Wrangler environment, so the committed
+  `npm run dev` runs the **production** Wrangler environment, so any committed
   production value reaches local dev too; `getPackageAppBaseUrl` ignores an
   origin a local server cannot answer on, which keeps `npm run dev` inline. Set
   `PACKAGE_APP_BASE_URL=http://packages.localhost:<port>` in
@@ -260,9 +271,8 @@ safely. Manual `users.plan` grants and invite-assigned plans apply regardless.
 Each price id independently enables authenticated Checkout and subscription
 matching for its tier and interval; leaving a monthly or yearly id unset makes
 only that interval unavailable for purchase. Price ids are public (non-secret)
-values committed as production Wrangler vars in
-`packages/worker/wrangler.jsonc`, not Worker secrets. Historical $5/$20 monthly
-price ids remain in Stripe and match so existing subscribers keep their plan.
+Wrangler vars, not Worker secrets. The personal-install production profile
+leaves all four unset, so paid Checkout is unavailable.
 
 See [`architecture/entitlements.md`](./architecture/entitlements.md) (Billing).
 
@@ -364,24 +374,23 @@ Optional Worker secrets/vars (see `packages/worker/src/env-schema.ts` and
   sender reputation stay separate from system transactional mail
   (`kody@<apex>`). The deployment's Cloudflare zone needs Email Routing enabled
   for this subdomain (Email > Email Routing > Settings > Add subdomain) with its
-  catch-all routed to the Worker. Production commits
-  `USER_EMAIL_DOMAIN=inbox.kody.codes` in `packages/worker/wrangler.jsonc` so
+  catch-all routed to the Worker. The personal-install production profile pins
+  `USER_EMAIL_DOMAIN=inbox.musi.works` in `packages/worker/wrangler.jsonc` so
   the domain can never silently rederive from `APP_BASE_URL`; the deploy tooling
   (`tools/ci/production-resources.ts`) reads the same committed pin when
   configuring the Email Sending event subscription.
 - `SYSTEM_EMAIL_DOMAIN` — optional override for the system email domain (the
   `kody@<domain>` transactional sender and operator system inboxes). Defaults to
-  the `APP_BASE_URL` hostname. Production commits
-  `SYSTEM_EMAIL_DOMAIN=kody.codes`. Signup, email-change, and password-reset
+  the `APP_BASE_URL` hostname. The personal-install production profile pins
+  `SYSTEM_EMAIL_DOMAIN=musi.works`. Signup, email-change, and password-reset
   messages also put this host on their action and asset links. Local
   `npm run dev` keeps those links on the request origin so they stay clickable.
 - `LEGACY_USER_EMAIL_DOMAINS` / `LEGACY_SYSTEM_EMAIL_DOMAINS` — optional
   comma-separated additional email domains that inbound mail is accepted on
   alongside the canonical domains (see
   `packages/worker/src/email/platform-address.ts`). Delivery resolves to the
-  same inboxes; outbound always sends from the canonical domains. Production
-  commits `inbox.heykody.app,inbox.heykody.dev` / `heykody.app,heykody.dev`.
-  Empty the lists when retiring the old domains' email DNS.
+  same inboxes; outbound always sends from the canonical domains. The
+  personal-install profile leaves both lists empty.
 - `ARTIFACTS_NAMESPACE` — Cloudflare Artifacts namespace for repo REST calls and
   for choosing the env-scoped `ARTIFACTS` binding. Defaults to `default` when
   unset (local dev and tests). Wrangler sets `production` and `preview` per
