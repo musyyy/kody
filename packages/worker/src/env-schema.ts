@@ -6,6 +6,10 @@ import {
 	type InferOutput,
 } from 'remix/data-schema'
 import { signupModes, type SignupMode } from '#universal/signup-mode.ts'
+import {
+	publicSiteModes,
+	type PublicSiteMode,
+} from '#universal/public-site-mode.ts'
 
 const d1DatabaseSchema = createSchema<unknown, D1Database>((value, context) => {
 	if (value) {
@@ -82,6 +86,22 @@ const signupModeSchema = createSchema<unknown, SignupMode>((value, context) => {
 		context.path,
 	)
 })
+
+const publicSiteModeSchema = createSchema<unknown, PublicSiteMode>(
+	(value, context) => {
+		if (value === undefined || value === '') return { value: 'full' }
+		if (
+			typeof value === 'string' &&
+			publicSiteModes.includes(value as PublicSiteMode)
+		) {
+			return { value: value as PublicSiteMode }
+		}
+		return fail(
+			`PUBLIC_SITE_MODE must be one of: ${publicSiteModes.join(', ')}`,
+			context.path,
+		)
+	},
+)
 
 const optionalUrlStringSchema = createSchema<unknown, string | undefined>(
 	(value, context) => {
@@ -221,6 +241,9 @@ export const EnvSchema = object({
 	// Public account creation posture. `invite` is the safe default; switching
 	// to `open` is an explicit deployment configuration change.
 	SIGNUP_MODE: signupModeSchema,
+	// Personal installs hide the upstream marketing, community, legal, and
+	// commercial frontend while retaining auth, guides, and protocol surfaces.
+	PUBLIC_SITE_MODE: publicSiteModeSchema,
 	// Turnstile remains disabled unless both keys are configured, preserving
 	// local development, preview deployments, and tests.
 	TURNSTILE_SITE_KEY: optionalNonEmptyStringSchema,

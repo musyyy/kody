@@ -1,4 +1,5 @@
 import { type Action } from 'remix/router'
+import { redirect } from 'remix/response/redirect'
 import { getAppBaseUrl } from '#worker/app-base-url.ts'
 import {
 	buildHomeMarkdown,
@@ -18,7 +19,8 @@ import { renderAppPage } from '#app/ssr-render.tsx'
 import { getSignupMode } from '#universal/signup-mode.ts'
 import { pickWalkthroughHosts } from '#universal/walkthrough-hosts.ts'
 import { loadPublicCodeRunsWindow } from '#worker/usage/code-runs-window.ts'
-import { type routes } from '#universal/routes.ts'
+import { routes } from '#universal/routes.ts'
+import { getPublicSiteMode } from '#universal/public-site-mode.ts'
 import {
 	pushServerTiming,
 	type ServerTimingEntry,
@@ -34,6 +36,11 @@ export function createHomeHandler(env: Env) {
 					markdownResponse(buildHomeMarkdown(origin)),
 					origin,
 				)
+			}
+
+			if (getPublicSiteMode(env) === 'personal') {
+				const user = await readAuthenticatedAppUser(request, env)
+				return redirect(user ? routes.account.href() : routes.login.href())
 			}
 
 			const serverTiming: Array<ServerTimingEntry> = []

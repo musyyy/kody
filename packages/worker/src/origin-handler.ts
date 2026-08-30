@@ -59,6 +59,10 @@ import {
 	isNamespacedAppEndpointPath,
 	isNamespacedPackageInvocationEndpointPath,
 } from '#worker/user-namespace-routes.ts'
+import {
+	getPublicSiteMode,
+	isPersonalDisabledPath,
+} from '#universal/public-site-mode.ts'
 
 // Immutable caching is only safe when asset URLs are versioned by a real
 // commit sha. In local dev the build id falls back to a constant ('dev'), so
@@ -342,6 +346,19 @@ const appHandler = withCors({
 
 		if (url.pathname.startsWith('/connectors/')) {
 			return new Response('Not Found', { status: 404 })
+		}
+
+		if (
+			getPublicSiteMode(env) === 'personal' &&
+			isPersonalDisabledPath(url.pathname)
+		) {
+			return new Response('Not Found', {
+				status: 404,
+				headers: {
+					'Cache-Control': 'no-store',
+					'X-Robots-Tag': 'noindex',
+				},
+			})
 		}
 
 		// Try to serve static assets for safe methods only. Any non-404 status

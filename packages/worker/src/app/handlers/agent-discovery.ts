@@ -14,6 +14,7 @@ import {
 } from '#app/agent-discovery.ts'
 import { markdownResponse } from '#app/markdown-negotiation.ts'
 import { type routes } from '#universal/routes.ts'
+import { getPublicSiteMode } from '#universal/public-site-mode.ts'
 
 function discoveryOrigin(env: Env, request: Request) {
 	return getAppBaseUrl({ env, requestUrl: request.url })
@@ -24,7 +25,11 @@ export function createRobotsTxtHandler(env: Env) {
 		middleware: [],
 		async handler({ request }) {
 			const origin = discoveryOrigin(env, request)
-			return new Response(buildRobotsTxt(origin), {
+			const body =
+				getPublicSiteMode(env) === 'personal'
+					? 'User-agent: *\nDisallow: /\n'
+					: buildRobotsTxt(origin)
+			return new Response(body, {
 				status: 200,
 				headers: discoveryDocumentHeaders('text/plain; charset=utf-8'),
 			})
