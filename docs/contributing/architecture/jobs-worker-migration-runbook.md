@@ -1,8 +1,10 @@
 # Jobs worker migration runbook
 
 Production owns `JobManager`, `JOBS_DB`, and the five-minute cron on
-`kody-jobs`. `transferred_classes` is a one-shot cutover; do not invent a second
-transfer or add `deleted_classes` for `JobManager`.
+`kody-jobs`. Existing installations use a one-shot `transferred_classes`
+cutover; fresh accounts create the class directly on `kody-jobs`. After either
+v1 migration has landed, do not invent another transfer or add `deleted_classes`
+for `JobManager`.
 
 This page records current ownership and the invariants later deploys must keep.
 The cutover that landed is in the
@@ -31,10 +33,10 @@ time," and do not treat 0010 as a waiting follow-up.
 
 ## Invariants
 
-- Do not add another `transferred_classes` row for `JobManager`. The `v1`
-  transfer already applied on production `kody-jobs`
-  (`packages/jobs-worker/wrangler.jsonc`,
-  `{ from: "JobManager", from_script: "kody-production", to: "JobManager" }`).
+- Do not add another `transferred_classes` row for `JobManager`. The committed
+  `v1` transfer applies to an existing origin. On a fresh account,
+  `jobs-worker-resources.ts` generates the same `v1` tag with
+  `new_sqlite_classes: ["JobManager"]` instead.
 - Never add `deleted_classes` for `JobManager`. That destroys transferred
   per-user DO storage. Deploy guardrails allowlist any `deleted_classes` edit.
 - Object IDs derived from user IDs stay valid because the namespace moved with
@@ -47,6 +49,21 @@ time," and do not treat 0010 as a waiting follow-up.
   `.github/workflows/deploy.yml` deploys the jobs worker first when jobs sources
   change.
 - Shared D1 besides `JOBS_DB` is unchanged: jobs data does not live on `APP_DB`.
+
+## Fresh-account bootstrap
+
+When `kody-production` does not exist, the jobs resource generator:
+
+1. rewrites the generated `v1` migration to create `JobManager` on `kody-jobs`;
+2. emits a bootstrap config without the `HOST` service binding;
+3. deploys jobs before origin, satisfying origin's `JOBS` binding;
+4. after origin is deployed, republishes the same jobs migration with `HOST`
+   restored.
+
+The second jobs upload does not add or replay a migration; it only completes the
+service-binding cycle. A forced recovery run uses
+`--production-migration-mode fresh` only when that account's `kody-jobs` v1 was
+created fresh.
 
 ## Later deploys
 
